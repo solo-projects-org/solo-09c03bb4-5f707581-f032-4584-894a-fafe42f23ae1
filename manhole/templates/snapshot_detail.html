@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_macros.html" import cat_badge, loc_chips %}
+{% block title %}快照 #{{ snap.id }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>清单快照 <span class="mono">#{{ snap.id }}</span></h1>
+  <p>{{ snap.title }} · 触发：<span class="mono">{{ snap.trigger }}</span> · 生成于 {{ snap.created_at }}</p>
+</div>
+
+<div class="alert alert-info">
+  这是该次动作生效时保存的<strong>历史结论</strong>（只读）。当前最新清单请以
+  <a href="{{ url_for('checklist') }}">实时待核清单</a> 为准；关联单据：
+  {% if snap.sheet_id %}<a href="{{ url_for('sheet_detail', sid=snap.sheet_id) }}">#{{ snap.sheet_id }}</a>{% else %}台账导入{% endif %}。
+</div>
+
+<div class="grid grid-4" style="margin-bottom:18px;">
+  <div class="stat-card is-missing"><div class="num">{{ summary.counts.missing }}</div><div class="label">疑失</div></div>
+  <div class="stat-card is-cross"><div class="num">{{ summary.counts.cross }}</div><div class="label">归区待核</div></div>
+  <div class="stat-card is-unregistered"><div class="num">{{ summary.counts.unregistered }}</div><div class="label">漏编</div></div>
+  <div class="stat-card is-info"><div class="num">{{ summary.counts.incomplete }}</div><div class="label">资料不足</div></div>
+</div>
+
+<section class="panel" style="padding:0;">
+  <div class="table-wrap" style="border:none;">
+    <table class="data">
+      <thead><tr><th style="width:110px;">类别</th><th style="width:130px;">井盖号</th><th style="width:130px;">所属街区</th><th>扫到的街区与轮次</th><th>判定依据</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="row-{{ r.category }}">
+          <td>{{ cat_badge(r.category, category_meta) }}</td>
+          <td class="mono">{{ r.cover_no }}</td>
+          <td>{{ r.home_district or '（台账无）' }}</td>
+          <td>{{ loc_chips(r.locations) }}</td>
+          <td class="small">{{ r.basis }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5"><div class="empty">该快照没有任何结论行。</div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<p><a class="btn btn-secondary" href="{{ url_for('snapshots') }}">返回快照列表</a>
+   <a class="btn btn-ghost" href="{{ url_for('checklist') }}">查看当前清单</a></p>
+{% endblock %}

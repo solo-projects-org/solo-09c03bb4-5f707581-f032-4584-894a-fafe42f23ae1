@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}台账导入{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>井盖台账</h1>
+  <p>保存台账井盖号与所属街区。支持 CSV 导入（UTF-8 / GBK 均可），可追加更新或整份替换；导入在单事务内完成，失败不改动原台账。</p>
+</div>
+
+{% if import_error %}
+  <div class="alert alert-error">
+    <strong>台账导入失败，原台账保持不变：</strong>{{ import_error }}
+    {% if import_errors %}
+      <ul>{% for e in import_errors %}<li>{{ e }}</li>{% endfor %}</ul>
+    {% endif %}
+  </div>
+{% endif %}
+
+<div class="grid grid-2">
+  <section class="panel">
+    <h2>导入台账 CSV</h2>
+    <form class="stack" method="post" action="{{ url_for('ledger_import') }}" enctype="multipart/form-data">
+      <label class="field">
+        选择 CSV 文件
+        <input type="file" name="file" accept=".csv,text/csv" required>
+        <div class="hint">表头需含「井盖号」「所属街区」，可选「备注」。</div>
+      </label>
+      <label class="field">
+        导入方式
+        <div class="radio-row">
+          <label><input type="radio" name="mode" value="upsert" checked> 追加 / 更新（同号更新街区）</label>
+          <label><input type="radio" name="mode" value="replace" onclick="return confirm('整份替换会清空现有台账后再导入，确定继续？')"> 整份替换（先清空）</label>
+        </div>
+      </label>
+      <div class="form-actions">
+        <button class="btn" type="submit">导入台账</button>
+        <a class="btn btn-secondary" href="{{ url_for('ledger_template') }}">下载 CSV 模板</a>
+        <a class="btn btn-ghost" href="{{ url_for('sample_file', filename='ledger.csv') }}">查看样例台账</a>
+      </div>
+    </form>
+    <div class="help-box" style="margin-top:16px;">
+      示例格式：<br>
+      <code>井盖号,所属街区,备注</code><br>
+      <code>CD-001,城东街区,</code><br>
+      <code>CD-002,城东街区,主干路</code>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>街区一览</h2>
+    {% if districts %}
+      <p>
+        {% for d in districts %}<span class="chip chip-home">{{ d }}</span>{% endfor %}
+      </p>
+      <p class="muted small">共 {{ items | length }} 个井盖号{% if q %}（搜索“{{ q }}”）{% endif %}。</p>
+    {% else %}
+      <div class="empty"><span class="big">📋</span>台账为空，请先导入。</div>
+    {% endif %}
+    <h3>相关操作</h3>
+    <p class="small">
+      <a href="{{ url_for('upload_form', mode='report') }}">报送两轮清点单 →</a><br>
+      <a href="{{ url_for('checklist') }}">查看自动生成的待核清单 →</a>
+    </p>
+  </section>
+</div>
+
+<section class="panel">
+  <div class="section-title-row">
+    <h2 style="margin:0;">台账明细（{{ items | length }}）</h2>
+    <form class="filter-bar" method="get" style="margin:0;">
+      <input type="search" name="q" value="{{ q }}" placeholder="搜索井盖号 / 街区">
+      <button class="btn btn-sm btn-secondary" type="submit">搜索</button>
+      {% if q %}<a class="btn btn-sm btn-ghost" href="{{ url_for('ledger') }}">清除</a>{% endif %}
+    </form>
+  </div>
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>井盖号</th><th>所属街区</th><th>备注</th><th>最近更新</th></tr></thead>
+      <tbody>
+      {% for it in items %}
+        <tr>
+          <td class="mono">{{ it.cover_no }}</td>
+          <td><span class="chip chip-home">{{ it.district }}</span></td>
+          <td class="small">{{ it.note }}</td>
+          <td class="small muted">{{ it.updated_at }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4"><div class="empty">暂无台账记录</div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

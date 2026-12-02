@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}报送清点单{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>手工报送清点单</h1>
+  <p>用于单个「轮次 × 街区」的现场清点结果。若该轮该街区已有生效单，请改用
+     <a href="{{ url_for('upload_form', mode='correct') }}">整份更正</a>，不要重复报送。</p>
+</div>
+
+{% if error %}
+  <div class="alert alert-error"><strong>报送未生效，数据未改动：</strong>{{ error }}</div>
+{% endif %}
+
+<div class="grid grid-2">
+  <section class="panel">
+    <h2>清点单内容</h2>
+    <form class="stack" method="post" action="{{ url_for('sheet_submit') }}">
+      <label class="field">
+        轮次
+        <select name="round" required>
+          <option value="1" {{ 'selected' if form.get('round') == '1' }}>第 1 轮</option>
+          <option value="2" {{ 'selected' if form.get('round') == '2' }}>第 2 轮</option>
+        </select>
+      </label>
+      <label class="field">
+        街区
+        <input type="text" name="district" list="district-list" required
+               value="{{ form.get('district', '') }}" placeholder="例如：城东街区">
+        <datalist id="district-list">
+          {% for d in districts %}<option value="{{ d }}">{% endfor %}
+        </datalist>
+        <div class="hint">应与台账「所属街区」名称一致；跨区扫到的号直接填在本单即可，系统会自动判归区待核。</div>
+      </label>
+      <label class="field">
+        本轮是否走遍该街区
+        <div class="radio-row">
+          <label><input type="radio" name="fully_walked" value="1"
+            {{ 'checked' if form.get('fully_walked', '1') == '1' }}> 是，已走遍</label>
+          <label><input type="radio" name="fully_walked" value="0"
+            {{ 'checked' if form.get('fully_walked') == '0' }}> 否，未走遍</label>
+        </div>
+        <div class="hint">只有两轮都选「已走遍」且台账号两轮均未扫到，才会列为疑失。</div>
+      </label>
+      <label class="field">
+        扫到的井盖号（每行一个；也可用逗号/顿号分隔）
+        <textarea name="covers" placeholder="CD-001&#10;CD-002&#10;CD-003">{{ form.get('covers', '') }}</textarea>
+        <div class="hint">重复号自动去重；台账中不存在的号会列为漏编；填了别区的台账号会列为归区待核。</div>
+      </label>
+      <label class="field">
+        备注（可选）
+        <input type="text" name="note" value="{{ form.get('note', '') }}" placeholder="天气、班组、异常情况等">
+      </label>
+      <div class="form-actions">
+        <button class="btn" type="submit">报送并生成新结论</button>
+        <a class="btn btn-ghost" href="{{ url_for('sheets') }}">取消</a>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>也可以用 CSV 批量报送</h2>
+    <p class="small">一个 CSV 可包含多个街区/轮次，适合整轮回收：</p>
+    <p>
+      <a class="btn btn-secondary" href="{{ url_for('upload_form', mode='report') }}">前往 CSV 批量报送 →</a>
+      <a class="btn btn-ghost" href="{{ url_for('sheet_template') }}">下载模板</a>
+    </p>
+    <div class="help-box">
+      表头：<code>轮次,街区,是否走遍街区,井盖号</code><br>
+      <code>1,城东街区,是,CD-001</code><br>
+      <code>1,城东街区,是,CD-002</code>
+    </div>
+    <h3>提交后会发生什么</h3>
+    <ol class="small">
+      <li>单据与扫描号在一个事务内写入并立即生效；</li>
+      <li>系统重算待核清单并保存一份结论快照；</li>
+      <li>若该键已有生效单，报送会被拒绝并提示改用更正，原数据不受影响。</li>
+    </ol>
+  </section>
+</div>
+{% endblock %}

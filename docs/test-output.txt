@@ -1,0 +1,21 @@
+test_missing_column_rejected (test_workflow.BatchCorrectionTests.test_missing_column_rejected) ... ok
+test_multi_district_batch_partial_failure_reflected (test_workflow.BatchCorrectionTests.test_multi_district_batch_partial_failure_reflected) ... ok
+test_parse_failure_rejects_whole_file_and_keeps_original (test_workflow.BatchCorrectionTests.test_parse_failure_rejects_whole_file_and_keeps_original) ... ok
+test_concurrent_corrections_on_different_districts (test_workflow.ConcurrencyTests.test_concurrent_corrections_on_different_districts) ... ok
+test_export_missing_csv (test_workflow.ExportAndSnapshotTests.test_export_missing_csv) ... ok
+test_snapshot_detail_matches_stored_rows (test_workflow.ExportAndSnapshotTests.test_snapshot_detail_matches_stored_rows) ... ok
+test_guided_correction_applies_atomically_and_keeps_old (test_workflow.GuidedCorrectionTests.test_guided_correction_applies_atomically_and_keeps_old) ... ok
+test_bad_ledger_file_keeps_ledger (test_workflow.LedgerImportTests.test_bad_ledger_file_keeps_ledger) ... ok
+test_upsert_and_replace (test_workflow.LedgerImportTests.test_upsert_and_replace) ... ok
+test_all_primary_pages_render (test_workflow.SeedClassificationTests.test_all_primary_pages_render) ... /workspace/tests/test_workflow.py:132: ResourceWarning: unclosed file <_io.BufferedReader name='/workspace/samples/ledger.csv'>
+  resp = self.client.get(path)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_checklist_page_and_json (test_workflow.SeedClassificationTests.test_checklist_page_and_json) ... ok
+test_cross_takes_priority_over_missing (test_workflow.SeedClassificationTests.test_cross_takes_priority_over_missing) ... ok
+test_sample_covers_all_three_action_categories (test_workflow.SeedClassificationTests.test_sample_covers_all_three_action_categories) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 5.647s
+
+OK

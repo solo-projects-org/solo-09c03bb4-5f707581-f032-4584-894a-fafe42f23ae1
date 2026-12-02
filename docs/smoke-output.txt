@@ -1,0 +1,50 @@
+== 1. 初始化并播种临时库：/tmp/manhole-smoke-bXnQPC/smoke.db
+== 2. 启动 gunicorn（与 Docker CMD 相同的 WSGI 入口）
+  [PASS] GET /healthz -> {"ok":true,"service":"manhole-ledger"}
+== 3. 主要页面渲染检查
+  [PASS] GET / -> 200
+  [PASS] GET /checklist -> 200
+  [PASS] GET /checklist?cat=missing -> 200
+  [PASS] GET /checklist?cat=cross -> 200
+  [PASS] GET /checklist?cat=unregistered -> 200
+  [PASS] GET /checklist?cat=incomplete -> 200
+  [PASS] GET /checklist?cat=ok -> 200
+  [PASS] GET /checklist?cat=all -> 200
+  [PASS] GET /ledger -> 200
+  [PASS] GET /sheets -> 200
+  [PASS] GET /sheets?status=all -> 200
+  [PASS] GET /sheets?round=1 -> 200
+  [PASS] GET /sheets?district=城东街区 -> 200
+  [PASS] GET /sheets/new -> 200
+  [PASS] GET /upload?mode=report -> 200
+  [PASS] GET /upload?mode=correct -> 200
+  [PASS] GET /snapshots -> 200
+  [PASS] GET /snapshots/1 -> 200
+  [PASS] GET /sheets/1 -> 200
+  [PASS] GET /sheets/10/correct -> 200
+  [PASS] GET /download/ledger-template -> 200
+  [PASS] GET /download/sheet-template -> 200
+  [PASS] GET /samples/ledger.csv -> 200
+  [PASS] GET /checklist/export.csv?cat=todo -> 200
+  [PASS] GET /snapshots/999999 -> 404
+== 4. 初始样例结论（JSON）
+  [PASS] 初始：疑失 CB-002；归区 CD-004/CD? CX-003；漏编 WL-1001/1002
+== 5. 引导式整份更正（上传 trial CSV：城北第2轮补扫 CB-002）
+  [PASS] 批量更正接口返回 200
+  [PASS] 结果页显示 1 笔已生效
+  [PASS] 结果项标记成功
+  [PASS] 更正后 CB-002 疑失消除；CX-003 跨区结论保留；missing=0
+== 6. 多街区同时更正 + 新跨区扫码 + 一组失败保留原版
+  [PASS] 多街区批量更正返回 200
+  [PASS] 两个街区更正生效
+  [PASS] 未知街区组失败并回报
+  [PASS] 失败原因正确（无原版可更正）
+  [PASS] 新跨区扫码 CD-001(城南R1)、CB-001(城西R2) 均列归区待核并附街区轮次
+== 7. 失败保留原版 + 旧清单可查
+  [PASS] 非法 CSV 被拒（HTTP 400）
+  [PASS] 错误页说明未写入
+  [PASS] 单据总数 13、生效单 8（非法上传未写入；8 个键各 1 张生效）
+== 8. 导出 CSV 含 BOM 与疑失/跨区内容
+  [PASS] 导出 CSV 带 BOM 且包含跨区记录
+
+== 冒烟结果：PASS=40 FAIL=0（工作目录 /tmp/manhole-smoke-bXnQPC）

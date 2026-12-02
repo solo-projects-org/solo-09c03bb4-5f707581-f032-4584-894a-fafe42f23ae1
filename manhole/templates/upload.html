@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}CSV 批量导入{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>CSV 批量{{ '整份更正' if mode == 'correct' else '报送清点单' }}</h1>
+  <p>
+    {% if mode == 'correct' %}
+      每个「轮次 × 街区」分组必须对应一张<strong>已生效</strong>清点单；上传后逐组原子替换，
+      不同街区可在同一文件中同时更正。格式错误整份拒绝；个别分组业务失败只回滚该组，其原版保留。
+    {% else %}
+      一个文件可包含多个街区、两轮的清点结果，按「轮次 × 街区」自动拆成多张整份单。
+      若某组已有生效单，该组会被拒绝并提示改用更正，其余组正常报送。
+    {% endif %}
+  </p>
+</div>
+
+{% if error %}
+  <div class="alert alert-error"><strong>未上传成功：</strong>{{ error }}</div>
+{% endif %}
+
+<div class="grid grid-2">
+  <section class="panel">
+    <h2>上传 CSV</h2>
+    <form class="stack" method="post" action="{{ url_for('sheets_upload') }}" enctype="multipart/form-data">
+      <input type="hidden" name="mode" value="{{ mode }}">
+      <label class="field">
+        业务类型
+        <div class="radio-row">
+          <label><input type="radio" name="mode_switch" value="report"
+            {{ 'checked' if mode == 'report' }}
+            onchange="location.href='{{ url_for('upload_form', mode='report') }}'">
+            报送（新单）</label>
+          <label><input type="radio" name="mode_switch" value="correct"
+            {{ 'checked' if mode == 'correct' }}
+            onchange="location.href='{{ url_for('upload_form', mode='correct') }}'">
+            整份更正（替换当前生效单）</label>
+        </div>
+      </label>
+      <label class="field">
+        选择 CSV 文件
+        <input type="file" name="file" accept=".csv,text/csv" required>
+        <div class="hint">编码自动识别 UTF-8（含 BOM）/ GBK；大小上限 8MB。</div>
+      </label>
+      <div class="form-actions">
+        <button class="btn {{ 'btn-danger' if mode == 'correct' else '' }}" type="submit">
+          {{ '提交整份更正' if mode == 'correct' else '提交报送' }}
+        </button>
+        <a class="btn btn-secondary" href="{{ url_for('sheet_template') }}">下载空白模板</a>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>CSV 格式说明</h2>
+    <div class="help-box">
+      必需列：<code>轮次, 街区, 是否走遍街区, 井盖号</code><br>
+      每行一个扫描号；同一组的「是否走遍」必须一致。<br><br>
+      <strong>轮次</strong>：1 / 2 / 第一轮 / 第二轮<br>
+      <strong>是否走遍</strong>：是 / 否 / 已走遍 / 未走遍 / true / false / 1 / 0<br>
+      <strong>井盖号</strong>：与台账一致；别区号码照填即可（自动判归区待核）。
+    </div>
+    <h3>多街区同批示例（{{ '更正' if mode == 'correct' else '报送' }}）</h3>
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr><th>轮次</th><th>街区</th><th>是否走遍</th><th>井盖号</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>城东街区</td><td>是</td><td class="mono">CD-001</td></tr>
+          <tr><td>1</td><td>城东街区</td><td>是</td><td class="mono">CD-002</td></tr>
+          <tr><td>2</td><td>城南街区</td><td>是</td><td class="mono">CN-001</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="small" style="margin-top:10px;">
+      可直接下载样例：
+      <a href="{{ url_for('sample_file', filename='round1_report.csv') }}">第一轮报送</a> ·
+      <a href="{{ url_for('sample_file', filename='round2_report.csv') }}">第二轮报送</a> ·
+      <a href="{{ url_for('sample_file', filename='correction_batch.csv') }}">两街区同时更正样例</a>
+    </p>
+  </section>
+</div>
+{% endblock %}

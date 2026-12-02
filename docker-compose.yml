@@ -1,0 +1,23 @@
+services:
+  manhole-web:
+    build: .
+    image: manhole-ledger:latest
+    container_name: manhole-ledger-web
+    ports:
+      - "8000:8000"
+    environment:
+      MANHOLE_DB_PATH: /data/manhole.db
+      SEED_SAMPLE: "1"
+      SECRET_KEY: ${SECRET_KEY:-manhole-sample-secret-change-me}
+    volumes:
+      - manhole-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=5).status==200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    restart: unless-stopped
+
+volumes:
+  manhole-data:

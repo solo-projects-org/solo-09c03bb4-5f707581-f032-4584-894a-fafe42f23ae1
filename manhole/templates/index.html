@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% from "_macros.html" import cat_badge %}
+{% block title %}工作台{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>井盖台账核对工作台</h1>
+  <p>把台账与两轮现场清点对在一起，自动生成养护队待核清单。结论基于当前生效清点单实时计算；每次整份更正都会留痕并同步刷新。</p>
+</div>
+
+<div class="grid grid-4">
+  <a class="stat-card is-missing" href="{{ url_for('checklist', cat='missing') }}">
+    <div class="num">{{ result.summary.counts.missing }}</div>
+    <div class="label">疑失</div>
+    <div class="hint">所属街区两轮走遍且均未扫到</div>
+  </a>
+  <a class="stat-card is-cross" href="{{ url_for('checklist', cat='cross') }}">
+    <div class="num">{{ result.summary.counts.cross }}</div>
+    <div class="label">归区待核</div>
+    <div class="hint">同号在别区扫到，优先于疑失</div>
+  </a>
+  <a class="stat-card is-unregistered" href="{{ url_for('checklist', cat='unregistered') }}">
+    <div class="num">{{ result.summary.counts.unregistered }}</div>
+    <div class="label">漏编</div>
+    <div class="hint">扫到但台账无此号</div>
+  </a>
+  <a class="stat-card is-info" href="{{ url_for('checklist', cat='incomplete') }}">
+    <div class="num">{{ result.summary.counts.incomplete }}</div>
+    <div class="label">资料不足</div>
+    <div class="hint">缺单或街区未走遍</div>
+  </a>
+</div>
+
+<div class="grid grid-2" style="margin-top:20px;">
+  <section class="panel">
+    <div class="section-title-row">
+      <h2 style="margin:0;">待核行动项（前 8 条）</h2>
+      <a class="btn btn-sm btn-secondary" href="{{ url_for('checklist', cat='todo') }}">打开完整待核清单 →</a>
+    </div>
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr><th>类别</th><th>井盖号</th><th>所属街区</th><th>扫到位置/轮次</th></tr></thead>
+        <tbody>
+        {% set action_rows = result.rows | selectattr('category', 'in', ['missing','cross','unregistered']) | list %}
+        {% for r in action_rows[:8] %}
+          <tr class="row-{{ r.category }}">
+            <td>{{ cat_badge(r.category, category_meta) }}</td>
+            <td class="mono">{{ r.cover_no }}</td>
+            <td>{{ r.home_district or '—' }}</td>
+            <td class="small">{{ r.location_text }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="4"><div class="empty"><span class="big">✅</span>当前没有待核行动项</div></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="rule-note" style="margin-top:10px;">
+      口径优先级：<strong>归区待核 &gt; 疑失</strong>；跨区扫码会附扫到的街区与轮次。
+    </p>
+  </section>
+
+  <section class="panel">
+    <div class="section-title-row">
+      <h2 style="margin:0;">最近清点单动态</h2>
+      <a class="btn btn-sm btn-ghost" href="{{ url_for('sheets') }}">全部单据</a>
+    </div>
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr><th>#</th><th>轮次/街区</th><th>类型</th><th>状态</th><th>扫描数</th><th>时间</th></tr></thead>
+        <tbody>
+        {% for s in recent_sheets %}
+          <tr>
+            <td><a href="{{ url_for('sheet_detail', sid=s.id) }}">#{{ s.id }}</a></td>
+            <td>第{{ s.round_no }}轮 · {{ s.district }}</td>
+            <td>
+              {% if s.kind == 'correction' %}<span class="badge badge-warning">更正</span>
+              {% else %}<span class="badge badge-brand">报送</span>{% endif %}
+            </td>
+            <td>
+              {% if s.status == 'active' %}<span class="badge badge-success">生效中</span>
+              {% else %}<span class="badge badge-outline">已被更正</span>{% endif %}
+            </td>
+            <td class="num">{{ s.scan_count }}</td>
+            <td class="small muted">{{ s.created_at }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="6"><div class="empty">还没有清点单，先去<a href="{{ url_for('upload_form') }}">导入 CSV</a>或<a href="{{ url_for('sheet_new_form') }}">手工报送</a></div></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <h3>快速开始</h3>
+    <p class="small">
+      <a href="{{ url_for('ledger') }}">① 导入台账 CSV</a> ·
+      <a href="{{ url_for('upload_form', mode='report') }}">② 报送两轮清点单</a> ·
+      <a href="{{ url_for('upload_form', mode='correct') }}">③ 整份更正（支持多街区同批）</a> ·
+      <a href="{{ url_for('snapshots') }}">④ 查看历史清单快照</a>
+    </p>
+    <p class="small muted">
+      数据规模：台账 {{ result.summary.ledger_total }} 号 · 生效单 {{ result.summary.active_sheet_total }} 张 ·
+      累计更正 {{ result.summary.correction_total }} 笔 · 旧版留存 {{ result.summary.superseded_total }} 张。
+    </p>
+  </section>
+</div>
+
+<section class="panel">
+  <h2>最近清单快照（每次报送/更正/台账导入都会生成）</h2>
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>快照</th><th>触发</th><th>说明</th><th>疑失</th><th>归区</th><th>漏编</th><th>时间</th></tr></thead>
+      <tbody>
+      {% for sn in recent_snapshots %}
+        {% set sm = sn.summary_json | from_json %}
+        <tr>
+          <td><a href="{{ url_for('snapshot_detail', sid=sn.id) }}">#{{ sn.id }}</a></td>
+          <td class="small mono">{{ sn.trigger }}</td>
+          <td>{{ sn.title }}</td>
+          <td class="num">{{ sm.counts.missing }}</td>
+          <td class="num">{{ sm.counts.cross }}</td>
+          <td class="num">{{ sm.counts.unregistered }}</td>
+          <td class="small muted">{{ sn.created_at }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="muted">暂无快照</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="small" style="margin-top:8px;"><a href="{{ url_for('snapshots') }}">查看全部快照 →</a></p>
+</section>
+{% endblock %}

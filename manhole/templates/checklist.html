@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_macros.html" import cat_badge, loc_chips, category_tabs %}
+{% block title %}待核清单{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>养护队待核清单</h1>
+  <p>结论由台账与<strong>当前生效</strong>的两轮清点单实时比对生成；每笔已生效的更正都会立即反映到本清单。</p>
+</div>
+
+{{ category_tabs(cat, result, action_categories, category_meta) }}
+
+<div class="filter-bar">
+  <a class="btn btn-sm btn-secondary"
+     href="{{ url_for('checklist_export', cat=cat) }}">⬇ 导出当前视图 CSV（Excel 可开）</a>
+  <a class="btn btn-sm btn-ghost" href="{{ url_for('api_checklist') }}" target="_blank">JSON 接口</a>
+  <span class="rule-note">生成时间 {{ result.summary.generated_at }} · 台账 {{ result.summary.ledger_total }} 号 · 生效单 {{ result.summary.active_sheet_total }} 张</span>
+</div>
+
+<div class="alert alert-info">
+  <strong>判定口径：</strong>
+  ① <span class="badge badge-warning">归区待核</span> 同号在非所属街区扫到，附扫到的街区与轮次，<strong>优先级高于疑失</strong>；
+  ② <span class="badge badge-danger">疑失</span> 台账号所属街区第 1、2 轮都标记走遍，且两轮都未扫到；
+  ③ <span class="badge badge-info">漏编</span> 扫到的号在全台账中不存在。
+</div>
+
+<div class="panel" style="padding:0;">
+  <div class="table-wrap" style="border:none;border-radius:var(--radius);">
+    <table class="data">
+      <thead>
+      <tr>
+        <th style="width:110px;">类别</th>
+        <th style="width:130px;">井盖号</th>
+        <th style="width:130px;">台账所属街区</th>
+        <th>扫到的街区与轮次（含单据）</th>
+        <th>判定依据</th>
+      </tr>
+      </thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="row-{{ r.category }}">
+          <td>{{ cat_badge(r.category, category_meta) }}</td>
+          <td class="mono" style="font-size:15px;">{{ r.cover_no }}</td>
+          <td>{% if r.home_district %}<span class="chip chip-home">{{ r.home_district }}</span>
+              {% else %}<span class="muted">台账无此号</span>{% endif %}</td>
+          <td>{{ loc_chips(r.locations) }}</td>
+          <td class="small" style="min-width:280px;">{{ r.basis }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5">
+          <div class="empty"><span class="big">🎉</span>当前筛选下没有记录。</div>
+        </td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<p class="rule-note">
+  提示：对结论有异议时，可在「<a href="{{ url_for('sheets') }}">清点单</a>」中打开对应街区当前生效单做
+  <a href="{{ url_for('upload_form', mode='correct') }}">整份更正</a>；更正单与新结论同事务生效，失败保留原版。
+</p>
+{% endblock %}

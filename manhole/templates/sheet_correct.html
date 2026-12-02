@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}整份更正 #{{ sheet.id }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>整份更正清点单 <span class="mono">#{{ sheet.id }}</span></h1>
+  <p>
+    更正对象：<strong>第 {{ sheet.round_no }} 轮 · {{ sheet.district }}</strong> 的当前生效单。
+    请按现场复核结果<strong>整份填写</strong>新清单（不是只填差异）；提交后新单与新结论在同一事务内生效，
+    旧单 #{{ sheet.id }} 自动转为旧版本并永久保留。
+  </p>
+</div>
+
+{% if error %}
+  <div class="alert alert-error">
+    <strong>更正未生效，原版 #{{ sheet.id }} 保持不变：</strong>{{ error }}
+  </div>
+{% endif %}
+
+<div class="grid grid-2">
+  <section class="panel">
+    <h2>新清点单（整份替换）</h2>
+    <form class="stack" method="post" action="{{ url_for('sheet_correct_submit', sid=sheet.id) }}">
+      <input type="hidden" name="sheet_id" value="{{ sheet.id }}">
+      <label class="field">
+        本轮是否走遍该街区（复核后）
+        <div class="radio-row">
+          <label><input type="radio" name="fully_walked" value="1"
+            {{ 'checked' if (submitted_walked if submitted_walked is defined else ('1' if sheet.fully_walked else '0')) == '1' }}>
+            是，已走遍</label>
+          <label><input type="radio" name="fully_walked" value="0"
+            {{ 'checked' if (submitted_walked if submitted_walked is defined else ('1' if sheet.fully_walked else '0')) == '0' }}>
+            否，未走遍</label>
+        </div>
+      </label>
+      <label class="field">
+        更正后的全部扫描井盖号（每行一个；也可用逗号分隔）
+        <textarea name="covers" required>{{ submitted_covers if submitted_covers is defined else covers | join('\n') }}</textarea>
+        <div class="hint">
+          当前旧单共 {{ covers | length }} 个号。整份更正以本表内容为准；重复号自动去重。
+        </div>
+      </label>
+      <label class="field">
+        更正说明（可选）
+        <input type="text" name="note" value="{{ form.get('note', '') if form else sheet.note }}"
+               placeholder="例如：复核补扫 / 误录删除 / 跨区扫码核实">
+      </label>
+      <div class="form-actions">
+        <button class="btn btn-danger" type="submit"
+                onclick="return confirm('确认提交整份更正？新单将立即生效并重算待核清单。');">
+          确认更正并生效
+        </button>
+        <a class="btn btn-ghost" href="{{ url_for('sheet_detail', sid=sheet.id) }}">返回旧单详情</a>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>旧清单（#{{ sheet.id }}，更正时仍可查）</h2>
+    <p class="small muted">
+      原始来源：{{ sheet.source }}{% if sheet.filename %} · {{ sheet.filename }}{% endif %} ·
+      生效于 {{ sheet.effective_at }} · 走遍标记：{{ '是' if sheet.fully_walked else '否' }}
+    </p>
+    <div class="old-list-box">
+      {% for c in covers %}
+        <span class="chip chip-home cover-line mono">{{ c }}</span>
+      {% else %}
+        <span class="muted">旧单无扫描号</span>
+      {% endfor %}
+    </div>
+    <p style="margin-top:12px;">
+      <a class="btn btn-sm btn-secondary" href="{{ url_for('sheet_detail', sid=sheet.id) }}">查看旧单完整详情与分类标记</a>
+      <a class="btn btn-sm btn-ghost" href="{{ url_for('sheets') }}">版本列表</a>
+    </p>
+    <div class="help-box" style="margin-top:14px;">
+      若要<strong>一次更正多个街区</strong>（例如两轮同时复核），请使用
+      <a href="{{ url_for('upload_form', mode='correct') }}">CSV 批量整份更正</a>，
+      一个文件内按「轮次,街区」分组即可，每笔生效结果单独回报。
+    </div>
+  </section>
+</div>
+{% endblock %}

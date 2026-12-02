@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% from "_macros.html" import cat_badge %}
+{% block title %}清点单 #{{ sheet.id }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>清点单 <span class="mono">#{{ sheet.id }}</span>
+    {% if sheet.kind == 'correction' %}<span class="badge badge-warning">整份更正单</span>
+    {% else %}<span class="badge badge-brand">报送单</span>{% endif %}
+    {% if sheet.status == 'active' %}<span class="badge badge-success">当前生效</span>
+    {% else %}<span class="badge badge-outline">已被更正（旧版留存）</span>{% endif %}
+  </h1>
+  <p>
+    第 {{ sheet.round_no }} 轮 · {{ sheet.district }} ·
+    是否走遍街区：
+    {% if sheet.fully_walked %}<strong style="color:var(--success)">是，已走遍</strong>
+    {% else %}<strong style="color:var(--warning)">否，未走遍</strong>{% endif %}
+  </p>
+</div>
+
+{% if sheet.status != 'active' %}
+  <div class="alert alert-warn">
+    这是被替换的旧版本，其扫描清单与当时数据<strong>原样保留、仍可查阅</strong>；
+    当前生效的是
+    {% if current_active %}
+      <a href="{{ url_for('sheet_detail', sid=current_active.id) }}">#{{ current_active.id }}
+      （{{ current_active.kind == 'correction' and '更正单' or '报送单' }}）</a>。
+    {% endif %}
+    待核清单始终按当前生效版本计算。
+  </div>
+{% endif %}
+
+<div class="grid grid-2">
+  <section class="panel">
+    <h2>单据信息</h2>
+    <dl class="kv">
+      <dt>轮次 / 街区</dt><dd>第{{ sheet.round_no }}轮 / {{ sheet.district }}</dd>
+      <dt>扫描井盖号</dt><dd><strong>{{ scans | length }}</strong> 个（去重后）</dd>
+      <dt>来源</dt><dd>{{ sheet.source }}{% if sheet.filename %} · {{ sheet.filename }}{% endif %}</dd>
+      <dt>批次号</dt><dd class="mono small">{{ sheet.batch_id or '—' }}</dd>
+      <dt>替代旧单</dt>
+      <dd>{% if sheet.replaces_sheet_id %}<a href="{{ url_for('sheet_detail', sid=sheet.replaces_sheet_id) }}">#{{ sheet.replaces_sheet_id }}</a>{% else %}无（首张报送单）{% endif %}</dd>
+      <dt>创建 / 生效</dt><dd class="small">{{ sheet.created_at }} / {{ sheet.effective_at }}</dd>
+      <dt>备注</dt><dd>{{ sheet.note or '—' }}</dd>
+    </dl>
+    <div class="form-actions" style="margin-top:16px;">
+      {% if sheet.status == 'active' %}
+        <a class="btn btn-danger" href="{{ url_for('sheet_correct_form', sid=sheet.id) }}">🔁 对此单整份更正</a>
+      {% endif %}
+      <a class="btn btn-secondary" href="{{ url_for('sheets') }}">返回单据列表</a>
+      <a class="btn btn-ghost" href="{{ url_for('checklist') }}">查看待核清单</a>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>同轮同街区版本时间线</h2>
+    <ul class="timeline">
+      {% for v in versions | reverse %}
+        <li class="{{ 'is-active' if v.status == 'active' else 'is-superseded' }}">
+          <div>
+            <a href="{{ url_for('sheet_detail', sid=v.id) }}"><strong>#{{ v.id }}</strong></a>
+            第{{ v.round_no }}轮 · {{ v.district }}
+            {% if v.kind == 'correction' %}<span class="badge badge-warning">更正</span>{% else %}<span class="badge badge-brand">报送</span>{% endif %}
+            {% if v.status == 'active' %}<span class="badge badge-success">生效中</span>{% else %}<span class="badge badge-outline">旧版</span>{% endif %}
+          </div>
+          <div class="small muted">
+            {{ v.created_at }} · 扫描 {{ v.scan_count }} 个号
+            {% if v.note %} · {{ v.note }}{% endif %}
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+    <p class="small muted">更正时可随时打开任一旧版本核对原清单；每次生效都另有<a href="{{ url_for('snapshots') }}">结论快照</a>。</p>
+  </section>
+</div>
+
+<section class="panel">
+  <h2>本单扫描清单（{{ scans | length }}）</h2>
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th style="width:60px;">序号</th><th>井盖号</th><th>台账归属</th><th>当前核对分类</th></tr></thead>
+      <tbody>
+      {% for sc in scans %}
+        <tr>
+          <td class="muted">{{ loop.index }}</td>
+          <td class="mono" style="font-size:15px;">{{ sc.cover_no }}</td>
+          <td>{% if sc.ledger_district %}<span class="chip chip-home">{{ sc.ledger_district }}</span>
+              {% else %}<span class="badge badge-info">漏编候选（台账无此号）</span>{% endif %}</td>
+          <td>
+            {% set c = cat_by_cover.get(sc.cover_no) %}
+            {% if c %}{{ cat_badge(c, category_meta) }}{% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4"><div class="empty">本单没有扫描号（仅记录“已走遍但未发现井盖”等情况时可能为空）。</div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

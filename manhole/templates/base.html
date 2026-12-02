@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}井盖台账核对{% endblock %} · 市政档案</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="{{ url_for('index') }}">
+      <span class="logo">🛢️</span>
+      <span>井盖台账 · 两轮清点核对</span>
+    </a>
+    <nav class="nav">
+      <a href="{{ url_for('checklist') }}" class="{{ 'active' if request.endpoint == 'checklist' }}">待核清单</a>
+      <a href="{{ url_for('ledger') }}" class="{{ 'active' if request.endpoint == 'ledger' }}">台账导入</a>
+      <a href="{{ url_for('sheets') }}" class="{{ 'active' if request.endpoint in ['sheets','sheet_detail','sheet_correct_form'] }}">清点单</a>
+      <a href="{{ url_for('sheet_new_form') }}" class="{{ 'active' if request.endpoint == 'sheet_new_form' }}">报送清点单</a>
+      <a href="{{ url_for('upload_form', mode='report') }}" class="{{ 'active' if request.endpoint == 'upload_form' }}">CSV 批量导入</a>
+      <a href="{{ url_for('snapshots') }}" class="{{ 'active' if request.endpoint in ['snapshots','snapshot_detail'] }}">清单快照</a>
+    </nav>
+  </div>
+</header>
+
+<main class="container">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="flash-wrap">
+        {% for category, msg in messages %}
+          <div class="flash flash-{{ 'error' if category == 'error' else ('success' if category == 'success' else 'info') }}">{{ msg }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="footer">
+  市政档案员 × 养护队待核清单系统 · Flask + SQLite · 判定口径：疑失 / 归区待核（优先）/ 漏编 ·
+  更正以整份清点单为单位原子生效，旧单与历史清单永久可查。
+</footer>
+</body>
+</html>

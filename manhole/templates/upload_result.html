@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}导入结果{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ '整份更正' if mode == 'correct' else '清点单报送' }}结果</h1>
+  <p>文件：{{ filename }} {% if batch_id %}· 批次 <span class="mono">{{ batch_id }}</span>{% endif %}</p>
+</div>
+
+{% if fatal %}
+  <div class="alert alert-error">
+    <strong>文件未被接受，没有写入任何单据（全部原版保持不变）：</strong>{{ fatal }}
+    {% if parse_errors %}
+      <ul>{% for e in parse_errors %}<li>{{ e }}</li>{% endfor %}</ul>
+    {% endif %}
+  </div>
+  <p>
+    <a class="btn" href="{{ url_for('upload_form', mode=mode) }}">返回重新上传</a>
+    <a class="btn btn-secondary" href="{{ url_for('sheet_template') }}">下载模板核对格式</a>
+  </p>
+{% else %}
+  <div class="alert {{ 'alert-info' if failed == 0 else 'alert-warn' }}">
+    本批共 {{ results | length }} 个街区单据组：
+    <strong style="color:var(--success);">{{ applied }} 笔已生效</strong>
+    {% if failed %}，<strong style="color:var(--danger);">{{ failed }} 笔失败（对应原版保留）</strong>{% endif %}。
+    清单已按每一笔生效结果重新计算。
+  </div>
+
+  {% for r in results %}
+    <div class="result-item {{ 'ok' if r.ok else 'fail' }}" data-group="{{ r.round }}-{{ r.district }}" data-ok="{{ '1' if r.ok else '0' }}">
+      <div class="ri-head">
+        <div>
+          <strong>第{{ r.round }}轮 · {{ r.district }}</strong>
+          <span class="badge {{ 'badge-warning' if r.kind == 'correction' else 'badge-brand' }}">
+            {{ '整份更正' if r.kind == 'correction' else '报送' }}
+          </span>
+          {% if r.ok %}
+            <span class="badge badge-success">已生效 #{{ r.sheet_id }}</span>
+          {% else %}
+            <span class="badge badge-danger">失败 · 原版保留</span>
+          {% endif %}
+        </div>
+        <div class="small muted">扫描号 {{ r.cover_count }} 个{% if r.duplicate_covers and r.duplicate_covers %}；重复已去重：{{ r.duplicate_covers | join('、') }}{% endif %}</div>
+      </div>
+      {% if r.ok %}
+        <p class="small" style="margin:8px 0 0;">
+          {% if r.old_sheet_id %}旧单 <a href="{{ url_for('sheet_detail', sid=r.old_sheet_id) }}">#{{ r.old_sheet_id }}</a> 已置为旧版并留存；
+          {% endif %}
+          新单 <a href="{{ url_for('sheet_detail', sid=r.sheet_id) }}">#{{ r.sheet_id }}</a> 与结论快照
+          <a href="{{ url_for('snapshot_detail', sid=r.snapshot_id) }}">#{{ r.snapshot_id }}</a> 已一同生效。
+        </p>
+      {% else %}
+        <div class="alert alert-error" style="margin:10px 0 0;">{{ r.error }}</div>
+      {% endif %}
+    </div>
+  {% endfor %}
+
+  <div class="form-actions">
+    <a class="btn" href="{{ url_for('checklist', cat='todo') }}">查看更新后的待核清单 →</a>
+    <a class="btn btn-secondary" href="{{ url_for('sheets') }}">查看单据版本</a>
+    <a class="btn btn-ghost" href="{{ url_for('upload_form', mode=mode) }}">继续上传下一份</a>
+  </div>
+{% endif %}
+{% endblock %}

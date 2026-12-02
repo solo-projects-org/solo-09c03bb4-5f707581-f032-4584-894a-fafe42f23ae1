@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}清点单{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>两轮街区清点单</h1>
+  <p>每张单对应「一轮 × 一个街区」的整份扫描结果及是否走遍街区。更正以整份新单替换旧单，旧单保留可查；不同街区可在同一批 CSV 中同时更正。</p>
+</div>
+
+<div class="grid grid-2" style="margin-bottom:20px;">
+  <section class="panel">
+    <h2>两轮走遍覆盖矩阵（当前生效单）</h2>
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr><th>街区</th><th class="num">第 1 轮</th><th class="num">第 2 轮</th><th>操作</th></tr></thead>
+        <tbody>
+        {% for d in all_districts %}
+          <tr>
+            <td><strong>{{ d }}</strong></td>
+            {% for rnd in (1, 2) %}
+              {% set cell = matrix.get(d, {}).get(rnd) %}
+              <td class="matrix-cell">
+                {% if cell %}
+                  {% set s = cell.sheet %}
+                  <a href="{{ url_for('sheet_detail', sid=s.id) }}"
+                     class="badge {{ 'badge-success' if s.fully_walked else 'badge-warning' }}">
+                    {{ '已走遍' if s.fully_walked else '未走遍' }} · {{ cell.scan_count }} 号
+                  </a>
+                {% else %}
+                  <span class="badge badge-outline">无单</span>
+                {% endif %}
+              </td>
+            {% endfor %}
+            <td class="small" style="white-space:nowrap;">
+              <a class="btn btn-sm btn-secondary" href="{{ url_for('sheet_new_form') }}">报送</a>
+              <a class="btn btn-sm btn-ghost" href="{{ url_for('upload_form', mode='correct') }}">更正</a>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="4"><div class="empty">尚无街区数据，请先导入台账与清点单。</div></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="rule-note" style="margin-top:8px;">
+      只有某街区两轮均为「已走遍」，且台账号两轮均未扫到，才会判为疑失。
+    </p>
+  </section>
+
+  <section class="panel">
+    <h2>报送 / 更正入口</h2>
+    <p>
+      <a class="btn" href="{{ url_for('sheet_new_form') }}">✍️ 手工报送一张单</a>
+      <a class="btn btn-secondary" href="{{ url_for('upload_form', mode='report') }}">📄 CSV 批量报送</a>
+    </p>
+    <p style="margin-top:10px;">
+      <a class="btn btn-danger" href="{{ url_for('upload_form', mode='correct') }}">🔁 CSV 整份更正（可多街区同批）</a>
+    </p>
+    <div class="help-box" style="margin-top:14px;">
+      更正流程：在下方列表打开<strong>当前生效单</strong> → 点「对此单整份更正」，
+      页面会并排展示旧清单；提交后旧单自动转为「已被更正」，新单与新结论同事务生效。
+    </div>
+    <h3>样例文件</h3>
+    <p class="small">
+      <a href="{{ url_for('sample_file', filename='round1_report.csv') }}">round1_report.csv</a> ·
+      <a href="{{ url_for('sample_file', filename='round2_report.csv') }}">round2_report.csv</a> ·
+      <a href="{{ url_for('sample_file', filename='correction_batch.csv') }}">correction_batch.csv（两街区同批更正）</a>
+    </p>
+  </section>
+</div>
+
+<section class="panel">
+  <div class="section-title-row">
+    <h2 style="margin:0;">单据版本列表</h2>
+    <form class="filter-bar" method="get" style="margin:0;">
+      <select name="round" style="width:auto;" onchange="this.form.submit()">
+        <option value="">全部轮次</option>
+        <option value="1" {{ 'selected' if round_filter == '1' }}>第 1 轮</option>
+        <option value="2" {{ 'selected' if round_filter == '2' }}>第 2 轮</option>
+      </select>
+      <select name="district" style="width:auto;" onchange="this.form.submit()">
+        <option value="">全部街区</option>
+        {% for d in all_districts %}
+          <option value="{{ d }}" {{ 'selected' if district_filter == d }}>{{ d }}</option>
+        {% endfor %}
+      </select>
+      <select name="status" style="width:auto;" onchange="this.form.submit()">
+        <option value="active" {{ 'selected' if status_filter == 'active' }}>仅生效中</option>
+        <option value="superseded" {{ 'selected' if status_filter == 'superseded' }}>仅旧版本</option>
+        <option value="all" {{ 'selected' if status_filter == 'all' }}>全部版本</option>
+      </select>
+      <noscript><button class="btn btn-sm btn-secondary" type="submit">筛选</button></noscript>
+    </form>
+  </div>
+  <div class="table-wrap">
+    <table class="data">
+      <thead>
+      <tr>
+        <th>ID</th><th>轮次</th><th>街区</th><th>类型</th><th>状态</th>
+        <th>走遍</th><th class="num">扫描号</th><th>来源 / 批次</th><th>生效时间</th><th>操作</th>
+      </tr>
+      </thead>
+      <tbody>
+      {% for s in sheet_rows %}
+        <tr>
+          <td class="mono">#{{ s.id }}</td>
+          <td>第{{ s.round_no }}轮</td>
+          <td><strong>{{ s.district }}</strong></td>
+          <td>
+            {% if s.kind == 'correction' %}<span class="badge badge-warning">整份更正</span>
+            {% else %}<span class="badge badge-brand">报送</span>{% endif %}
+          </td>
+          <td>
+            {% if s.status == 'active' %}<span class="badge badge-success">生效中</span>
+            {% else %}<span class="badge badge-outline">已被更正</span>{% endif %}
+          </td>
+          <td>{% if s.fully_walked %}<span class="badge badge-success">是</span>{% else %}<span class="badge badge-warning">否</span>{% endif %}</td>
+          <td class="num mono">{{ s.scan_count }}</td>
+          <td class="small muted">
+            {{ s.source }}
+            {% if s.filename %}<br>{{ s.filename }}{% endif %}
+            {% if s.batch_id %}<br><span class="mono">{{ s.batch_id }}</span>{% endif %}
+          </td>
+          <td class="small muted">{{ s.effective_at }}</td>
+          <td style="white-space:nowrap;">
+            <a class="btn btn-sm btn-secondary" href="{{ url_for('sheet_detail', sid=s.id) }}">查看</a>
+            {% if s.status == 'active' %}
+              <a class="btn btn-sm btn-danger" href="{{ url_for('sheet_correct_form', sid=s.id) }}">整份更正</a>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="10"><div class="empty">没有符合筛选条件的清点单。</div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

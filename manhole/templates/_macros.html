@@ -1,0 +1,39 @@
+{# 分类徽章与位置标签宏 #}
+{% macro cat_badge(category, meta) %}
+  {% set m = meta[category] %}
+  <span class="badge {{ m.badge }}">{{ m.label }}</span>
+{% endmacro %}
+
+{% macro loc_chips(locations) %}
+  {% if locations %}
+    {% for loc in locations %}
+      <span class="chip {{ 'chip-cross' if loc.cross else 'chip-home' }}">
+        {{ loc.district }}·第{{ loc.round }}轮
+        {% if loc.cross %}⚠ 跨区{% else %}本街区{% endif %}
+        <span class="muted">#{{ loc.sheet_id }}</span>
+      </span>
+    {% endfor %}
+  {% else %}
+    <span class="muted">无扫描记录</span>
+  {% endif %}
+{% endmacro %}
+
+{% macro category_tabs(cat, result, action_categories, category_meta) %}
+  <div class="tabs">
+    <a href="{{ url_for('checklist', cat='todo') }}" class="{{ 'active' if cat == 'todo' }}">
+      待核三类<span class="count">{{ result.summary.action_total }}</span>
+    </a>
+    {% for key in action_categories %}
+      <a href="{{ url_for('checklist', cat=key) }}" class="{{ 'active' if cat == key }}">
+        {{ category_meta[key].label }}<span class="count">{{ result.summary.counts[key] }}</span>
+      </a>
+    {% endfor %}
+    <a href="{{ url_for('checklist', cat='incomplete') }}" class="{{ 'active' if cat == 'incomplete' }}">
+      资料不足<span class="count">{{ result.summary.counts.incomplete }}</span>
+    </a>
+    <a href="{{ url_for('checklist', cat='ok') }}" class="{{ 'active' if cat == 'ok' }}">
+      已核对<span class="count">{{ result.summary.counts.ok }}</span>
+    </a>
+    <a href="{{ url_for('checklist', cat='all') }}" class="{{ 'active' if cat == 'all' }}">全部</a>
+  </div>
+{% endmacro %}
