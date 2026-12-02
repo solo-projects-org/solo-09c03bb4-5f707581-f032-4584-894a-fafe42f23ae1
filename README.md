@@ -39,8 +39,13 @@ docker compose up --build
 - 健康检查：<http://localhost:8000/healthz>
 - JSON 清单：<http://localhost:8000/api/checklist.json>
 
-> 本仓库在无 Docker 运行时的开发沙箱中，已用同一套依赖（Flask 3.0.3 / gunicorn 23.0.0）
-> 以 `gunicorn wsgi:app` 本地跑通全部页面与流程；Dockerfile 与 compose 未在该沙箱实际构建。
+> 本仓库在无 Docker 运行时的开发沙箱中（无 `docker`/`podman`、无 sudo、无
+> `/var/run/docker.sock`），已用同一套依赖（Flask 3.0.3 / gunicorn 23.0.0，
+> Python 3.11）按 Dockerfile 的同一 CMD
+> `gunicorn --bind 0.0.0.0:8000 --workers 1 --threads 4 --timeout 60 wsgi:app`
+> 本地在 8000 端口跑通全部页面、并发更正与批次部分失败试跑（见 `docs/FIX-REPORT.md`）；
+> Dockerfile 与 docker-compose.yml 未在该沙箱实际构建，在有 Docker 的环境执行
+> `docker compose up --build` 即可按上述同一入口启动。
 
 ## 本地运行（不用 Docker）
 
@@ -92,10 +97,23 @@ CD-001,城东街区,
 - **报送**：该「轮次×街区」尚无生效单时使用；已有生效单会被拒绝并引导走更正。
 - **整份更正**：提交的是该键的**完整新清单**（不是差异）。服务层在一个事务内完成
   「旧单置失效 → 新单生效 → 写扫描号 → 写结论快照」；任一步失败整体回滚，**原版保留**。
-  - 引导式更正：`/sheets/<id>/correct`，页面并排展示旧清单；对已失效旧单提交返回 409。
-  - 批量更正：`/upload?mode=correct` 上传含多街区分组的 CSV，逐组独立事务，
-    结果页逐组回报「已生效 #新单 / 失败原因」；不同街区可同时更正，
-    清单反映每一笔成功生效的更正。
+  - 并发安全：更正切换以 `BEGIN IMMEDIATE` 写锁串行化并在锁内重读当前生效单，
+    两个窗口同时更正**同一张单**时，先生效者正常跳转新单，后提交者收到
+    **HTTP 409**（网页显示当前生效单卡片与「对当前生效单 #N 发起更正」入口；
+    `Accept: application/json` 或 `?format=json` 返回 `current_sheet_id` 等字段），
+    不再出现败者撞唯一索引导致的 500。
+  - 引导式更正：`/sheets/<id>/correct`，页面并排展示旧清单；对已失效旧单
+    （GET 表单或 POST 提交）一律返回 409 并**指向当前生效单**。
+  - 批量更正：`/upload?mode=correct` 上传含多街区分组的 CSV，按「轮次 × 街区」
+    **逐组独立事务**提交，结果页逐组回报「已生效 #新单（实际替换旧单 #旧单）/ 失败原因」。
+    若某组处理时同组单已被同事先换，批次自动以**最新生效单**为基准接着更正，
+    结果页会标注「已由 #旧预读 更换为 #实际旧单，已接着新生效单更正」；
+    某组写入失败只回滚该组、其原生效单保留，其他组继续；批次处理期间其他街区
+    的更正可同时提交。任何单组的意外数据库错误也只判该组失败并记录日志，
+    不会再让整批请求变成 500（此前“前面组已入库、后面组未处理而页面称未生效”
+    的缺陷即由此修复）。
+  - 每笔更正的单据状态、扫描明细与结论快照同事务生效；结果页前后单号取自
+    真实替换链（`sheets.replaces_sheet_id`）；旧单与全部历史快照永不删除、可查。
 
 ## 样例数据覆盖的场景
 
@@ -112,13 +130,22 @@ CD-001,城东街区,
 ## 测试与试跑
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -v   # 13 个用例
+.venv/bin/python -m unittest discover -s tests -v   # 19 个用例
 bash scripts/smoke.sh 18080                          # gunicorn + 40 项 HTTP 冒烟
+.venv/bin/python scripts/concurrency_check.py \
+    --base http://127.0.0.1:18090 --db /tmp/manhole-fix/trial.db --rounds 8
 ```
 
 测试覆盖：三类结论与优先级、引导更正原子生效与旧单留存、多街区批量更正部分失败、
 解析失败整份拒绝且原版不变、台账 upsert/替换/坏文件、CSV 导出、快照、
-以及两个线程并发更正不同街区。详见 `docs/VERIFICATION.md`。
+两个线程并发更正不同街区，以及本轮新增的：**两个线程/两个 HTTP 窗口钉住同一张单
+并发更正 → 一胜一 409 且 JSON 指向胜者新单**、**旧单号 GET/POST 的 409 网页与
+JSON 指针**、**不钉版本的同键并发更正链式跟随最新单**、**批量循环中某组抛出
+意外数据库错误时其余组继续并逐组回报**、**批次与并发引导同键/跨键竞速无 500**。
+
+本轮修复的复现、实测输出与结论见 `docs/FIX-REPORT.md`；原始试跑存档：
+`docs/test-output-fix.txt`、`docs/smoke-output-fix.txt`、
+`docs/concurrency-trial-output.txt`、`docs/demo-run-output.txt`。
 
 ## 目录结构
 
@@ -132,8 +159,9 @@ manhole/            # Flask 应用
   cli.py            # init-db / seed / checklist
   templates/ static/
 samples/            # 样例 CSV（种子与页面下载）
-tests/              # unittest 端到端工作流
-scripts/smoke.sh    # HTTP 冒烟脚本
+tests/              # unittest 端到端工作流（19 个用例，含并发竞速）
+scripts/smoke.sh    # HTTP 冒烟脚本（gunicorn + 40 项检查）
+scripts/concurrency_check.py  # 真实 HTTP 并发同单/批次部分失败/跨街区并发试跑驱动
 Dockerfile docker-compose.yml entrypoint.sh wsgi.py
-docs/VERIFICATION.md
+docs/VERIFICATION.md  docs/FIX-REPORT.md  # 基线核对报告 / 本轮并发修复报告与试跑存档
 ```

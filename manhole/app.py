@@ -25,7 +25,8 @@ from .reconcile import (
     ACTION_CATEGORIES, CATEGORY_META, build_reconciliation, filter_rows,
 )
 from .services import (
-    ServiceError, apply_ledger_import, apply_sheet_group, new_batch_id,
+    ServiceError, SheetReplaced, apply_ledger_import, apply_sheet_group,
+    new_batch_id,
 )
 
 
@@ -52,6 +53,70 @@ def create_app(test_config: dict | None = None) -> Flask:
     # 启动即确保表存在（幂等）；样例由 entrypoint / CLI 显式播种。
     init_db(app.config.get("DATABASE") or config.DB_PATH)
     app.teardown_appcontext(close_db)
+
+    def _wants_json() -> bool:
+        # 并发试跑/脚本可用 ?format=json 或 Accept: application/json 取得结构化 409。
+        if request.args.get("format") == "json":
+            return True
+        return "application/json" in request.headers.get("Accept", "")
+
+    def _current_active_for(sheet: sqlite3.Row) -> sqlite3.Row | None:
+        return get_db().execute(
+            "SELECT * FROM sheets WHERE round_no = ? AND district = ? AND status = 'active'",
+            (sheet["round_no"], sheet["district"]),
+        ).fetchone()
+
+    def _replaced_response(requested: sqlite3.Row | None,
+                          current: sqlite3.Row | None,
+                          message: str | None = None) -> Any:
+        """指定旧单号遇到该单已被换下：统一 409，并指向当前生效单（网页/JSON）。"""
+        req_id = int(requested["id"]) if requested is not None else None
+        cur_id = int(current["id"]) if current is not None else None
+        if message is None:
+            if current is not None:
+                message = (
+                    f"清点单 #{req_id} 已被同事的更正换下，不再是当前生效版本；"
+                    f"第{current['round_no']}轮 · {current['district']} 当前生效单为 "
+                    f"#{cur_id}。请打开当前生效单核对后再发起更正，本次请求未写入任何数据。"
+                )
+            else:
+                message = (
+                    f"清点单 #{req_id} 已不是生效版本，且该「轮次 × 街区」当前没有生效单；"
+                    "本次请求未写入任何数据，如需重新登记请使用报送入口。"
+                )
+        if _wants_json():
+            return jsonify({
+                "error": "sheet_replaced",
+                "status": 409,
+                "requested_sheet_id": req_id,
+                "current_sheet_id": cur_id,
+                "round_no": current["round_no"] if current is not None else None,
+                "district": current["district"] if current is not None else None,
+                "current_detail_url": url_for("sheet_detail", sid=cur_id) if cur_id else None,
+                "current_correct_url": url_for("sheet_correct_form", sid=cur_id) if cur_id else None,
+                "message": message,
+            }), 409
+        return render_template(
+            "error.html",
+            code=409,
+            icon="🔄",
+            message=message,
+            current_sheet=current,
+            requested_sheet_id=req_id,
+            primary_url=(url_for("sheet_correct_form", sid=cur_id) if cur_id
+                         else url_for("upload_form", mode="correct")),
+            primary_label=(f"对当前生效单 #{cur_id} 发起更正" if cur_id
+                           else "前往 CSV 批量更正"),
+            detail_url=(url_for("sheet_detail", sid=cur_id) if cur_id
+                        else (url_for("sheet_detail", sid=req_id) if req_id
+                              else url_for("sheets"))),
+            detail_label=(f"查看当前生效单 #{cur_id}" if cur_id
+                          else (f"查看旧单 #{req_id}（旧清单仍可查）" if req_id
+                                else "返回单据列表")),
+            old_url=url_for("sheet_detail", sid=req_id) if req_id else None,
+            old_label=(f"查看被替换的旧单 #{req_id}（旧清单与历史快照仍可查）"
+                       if req_id else None),
+        ), 409
 
     # ------------------------------------------------------------------ 首页
     @app.get("/")
@@ -277,13 +342,8 @@ def create_app(test_config: dict | None = None) -> Flask:
         if sheet is None:
             abort(404)
         if sheet["status"] != "active":
-            return render_template(
-                "error.html", code=409,
-                message=f"清点单 #{sid} 已是被更正的旧版本，不能再对它发起更正。"
-                        "请在版本时间线中打开当前生效单进行更正。",
-                detail_url=url_for("sheet_detail", sid=sheet["id"]),
-                detail_label=f"查看旧单 #{sid}（旧清单仍可查）",
-            ), 409
+            # 指定的旧单已被换下：409，并把入口指向当前生效单。
+            return _replaced_response(sheet, _current_active_for(sheet))
         covers = [r["cover_no"] for r in conn.execute(
             "SELECT cover_no FROM scans WHERE sheet_id=? ORDER BY position, id", (sid,)
         ).fetchall()]
@@ -299,13 +359,8 @@ def create_app(test_config: dict | None = None) -> Flask:
         if sheet is None:
             abort(404)
         if sheet["status"] != "active":
-            return render_template(
-                "error.html", code=409,
-                message=f"清点单 #{sid} 已是被更正的旧版本，本次更正未提交、原版未受影响。"
-                        "请打开当前生效单再发起更正。",
-                detail_url=url_for("sheet_detail", sid=sheet["id"]),
-                detail_label=f"查看旧单 #{sid}（旧清单仍可查）",
-            ), 409
+            # 提交时该单已被其他窗口/同事换下：409 并指向当前生效单。
+            return _replaced_response(sheet, _current_active_for(sheet))
         covers = parse_cover_text(request.form.get("covers", ""))
         fully_walked = request.form.get("fully_walked") == "1"
         try:
@@ -320,6 +375,16 @@ def create_app(test_config: dict | None = None) -> Flask:
                 note=request.form.get("note", ""),
                 expected_sheet_id=sid,
             )
+        except SheetReplaced as e:
+            # 并发窗口先一步生效：本请求回滚未写，返回 409 与当前生效单指引。
+            current = None
+            if e.current_sheet_id is not None:
+                current = conn.execute(
+                    "SELECT * FROM sheets WHERE id = ?", (e.current_sheet_id,)
+                ).fetchone()
+            if current is None:
+                current = _current_active_for(sheet)
+            return _replaced_response(sheet, current, message=str(e))
         except ServiceError as e:
             old_covers = [r["cover_no"] for r in conn.execute(
                 "SELECT cover_no FROM scans WHERE sheet_id=? ORDER BY position, id", (sid,)
@@ -369,6 +434,15 @@ def create_app(test_config: dict | None = None) -> Flask:
         kind = "correction" if mode == "correct" else "report"
         results: List[Dict[str, Any]] = []
         for group in groups:
+            # 记录进入本组前该键的生效单；服务层在写锁内会再权威重读一次。
+            # 若二者不同，说明处理期间同事先换过单——结果页如实标注
+            # “本批已接着更正新生效单”，且前后单号对应真实替换链。
+            pre_active = get_db().execute(
+                "SELECT id FROM sheets WHERE round_no = ? AND district = ? "
+                "AND status = 'active'",
+                (group.round_no, group.district),
+            ).fetchone()
+            pre_sheet_id = int(pre_active["id"]) if pre_active is not None else None
             try:
                 r = apply_sheet_group(
                     get_db(),
@@ -382,8 +456,28 @@ def create_app(test_config: dict | None = None) -> Flask:
                     batch_id=batch_id,
                     note=f"CSV 批量{('更正' if mode == 'correct' else '报送')}",
                 )
+                followed_newer = bool(
+                    kind == "correction"
+                    and pre_sheet_id is not None
+                    and r.get("old_sheet_id") != pre_sheet_id
+                )
                 results.append({"ok": True, **r,
-                                "duplicate_covers": group.duplicate_covers})
+                                "duplicate_covers": group.duplicate_covers,
+                                "pre_sheet_id": pre_sheet_id,
+                                "followed_newer": followed_newer})
+            except SheetReplaced as e:
+                # 批量按 (轮次,街区) 跟当前生效单，服务层锁内重读后正常不会抛；
+                # 兜底：仅本组记失败并附当前单指引，后续组继续处理。
+                results.append({
+                    "ok": False,
+                    "round": group.round_no,
+                    "district": group.district,
+                    "kind": kind,
+                    "cover_count": len(group.covers),
+                    "error": str(e),
+                    "duplicate_covers": group.duplicate_covers,
+                    "current_sheet_id": e.current_sheet_id,
+                })
             except ServiceError as e:
                 results.append({
                     "ok": False,
@@ -392,6 +486,21 @@ def create_app(test_config: dict | None = None) -> Flask:
                     "kind": kind,
                     "cover_count": len(group.covers),
                     "error": str(e),
+                    "duplicate_covers": group.duplicate_covers,
+                })
+            except Exception as e:  # noqa: BLE001 - 批次边界：单组意外失败只回滚该组
+                app.logger.exception(
+                    "批量上传第 %s 轮 %s 组写入失败，已保留该组原生效单",
+                    group.round_no, group.district,
+                )
+                results.append({
+                    "ok": False,
+                    "round": group.round_no,
+                    "district": group.district,
+                    "kind": kind,
+                    "cover_count": len(group.covers),
+                    "error": (f"本组写入失败，原有生效单已回滚保留，其他组不受影响："
+                              f"{type(e).__name__}: {e}"),
                     "duplicate_covers": group.duplicate_covers,
                 })
         applied = sum(1 for r in results if r["ok"])

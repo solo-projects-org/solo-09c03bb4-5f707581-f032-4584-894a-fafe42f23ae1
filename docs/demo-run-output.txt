@@ -1,0 +1,54 @@
+########## 0. 健康检查与初始样例结论 ##########
+{"ok":true,"service":"manhole-ledger"}
+
+初始计数：疑失=1 归区待核=2 漏编=2
+CB-002 = missing （应为 missing）；CD-004 = cross （应为 cross）
+
+########## 1. 两个窗口同时更正同一张单 #10（城北第2轮当前生效单） ##########
+窗口B: HTTP 302 -> Location=http://127.0.0.1:8000/sheets/11
+窗口A: HTTP 409 -> Location=
+--- 败者响应体（409 JSON，指向当前生效单）---
+--- /tmp/manhole-fix/demo-run/raceA.body ---
+{"current_correct_url":"/sheets/11/correct","current_detail_url":"/sheets/11","current_sheet_id":11,"district":"城北街区","error":"sheet_replaced","message":"您指定的清点单 #10 已被替换：城北街区 第2轮当前生效的是 #11。请打开当前生效单核对后再提交，避免覆盖最新更正。","requested_sheet_id":10,"round_no":2,"status":409}
+
+数据库中城北R2 当前生效单 = #11（胜者新单）
+
+########## 2. 旧单号入口的 409 网页指向当前生效单 ##########
+GET /sheets/10/correct -> HTTP 409
+href="/sheets/11/correct"
+对当前生效单 #11 发起更正
+该单已被换下
+
+########## 3. CSV 批次：3 组（2 成功 + 1 幽灵街区失败），逐组回报 ##########
+POST /sheets/upload?mode=correct -> HTTP 200
+本批共 3 个街区单据组
+>2 笔已生效<
+>1 笔失败（对应原版保留）<
+data-group="1-城东街区"
+data-ok="1"
+data-group="1-幽灵街区"
+data-ok="0"
+没有已报送的清点单
+data-group="2-城西街区"
+data-ok="1"
+
+########## 4. 随样例上传 correction_trial_clear_cb002.csv（城北R2 补扫 CB-002） ##########
+上传样例 trial CSV -> HTTP 200
+>1 笔已生效<
+实际替换：旧单
+新单 <a class="mono" href="/sheets/14">#14
+更正后 missing = 0 ；CB-002 = ok
+
+########## 5. 旧单与历史快照仍可查 ##########
+GET /sheets/10（被替换旧单）-> HTTP 200
+已被更正（旧版留存）
+这是被替换的旧版本
+GET /snapshots -> HTTP 200
+GET /checklist -> HTTP 200
+GET /sheets -> HTTP 200
+
+########## 6. 数据库最终不变量 ##########
+重复 active 键： 无
+单据总数： 14 ；active： 8 ；快照： 15
+城北R2 版本链： [6, 10, 11, 14]
+########## DEMO WALK DONE ##########

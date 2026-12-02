@@ -24,6 +24,12 @@
     {% if failed %}，<strong style="color:var(--danger);">{{ failed }} 笔失败（对应原版保留）</strong>{% endif %}。
     清单已按每一笔生效结果重新计算。
   </div>
+  <p class="small muted" style="margin:-6px 0 16px;">
+    各组按「轮次 × 街区」逐组独立事务提交：某组写入失败只回滚该组、其原生效单保留，
+    其余组继续处理并逐组回报；批次进行期间，其他街区的更正仍可同时提交。
+    若某组处理时发现同组单据已被同事先换，本批会自动以<strong>最新生效单</strong>为基准继续更正，
+    下方前后单号即实际替换关系。
+  </p>
 
   {% for r in results %}
     <div class="result-item {{ 'ok' if r.ok else 'fail' }}" data-group="{{ r.round }}-{{ r.district }}" data-ok="{{ '1' if r.ok else '0' }}">
@@ -42,14 +48,35 @@
         <div class="small muted">扫描号 {{ r.cover_count }} 个{% if r.duplicate_covers and r.duplicate_covers %}；重复已去重：{{ r.duplicate_covers | join('、') }}{% endif %}</div>
       </div>
       {% if r.ok %}
+        {% if r.followed_newer %}
+          <div class="alert alert-info" style="margin:10px 0 0; padding:9px 12px;">
+            处理期间该组生效单已由 <a class="mono" href="{{ url_for('sheet_detail', sid=r.pre_sheet_id) }}">#{{ r.pre_sheet_id }}</a>
+            被同事更换为 <a class="mono" href="{{ url_for('sheet_detail', sid=r.old_sheet_id) }}">#{{ r.old_sheet_id }}</a>；
+            本批未使用旧版本，已自动接着新生效单 #{{ r.old_sheet_id }} 完成本次更正。
+          </div>
+        {% endif %}
         <p class="small" style="margin:8px 0 0;">
-          {% if r.old_sheet_id %}旧单 <a href="{{ url_for('sheet_detail', sid=r.old_sheet_id) }}">#{{ r.old_sheet_id }}</a> 已置为旧版并留存；
+          {% if r.old_sheet_id %}
+            实际替换：旧单
+            <a class="mono" href="{{ url_for('sheet_detail', sid=r.old_sheet_id) }}">#{{ r.old_sheet_id }}</a>
+            {% if r.old_kind == 'correction' %}<span class="badge badge-warning">更正单</span>{% endif %}
+            已置为旧版并留存；
           {% endif %}
-          新单 <a href="{{ url_for('sheet_detail', sid=r.sheet_id) }}">#{{ r.sheet_id }}</a> 与结论快照
-          <a href="{{ url_for('snapshot_detail', sid=r.snapshot_id) }}">#{{ r.snapshot_id }}</a> 已一同生效。
+          新单 <a class="mono" href="{{ url_for('sheet_detail', sid=r.sheet_id) }}">#{{ r.sheet_id }}</a>
+          与结论快照
+          <a href="{{ url_for('snapshot_detail', sid=r.snapshot_id) }}">#{{ r.snapshot_id }}</a>
+          已在同一事务内一同生效。
         </p>
       {% else %}
         <div class="alert alert-error" style="margin:10px 0 0;">{{ r.error }}</div>
+        {% if r.current_sheet_id %}
+          <p class="small" style="margin:8px 0 0;">
+            该组当前生效单为
+            <a class="mono" href="{{ url_for('sheet_detail', sid=r.current_sheet_id) }}">#{{ r.current_sheet_id }}</a>
+            ，可
+            <a href="{{ url_for('sheet_correct_form', sid=r.current_sheet_id) }}">对当前生效单发起更正 →</a>
+          </p>
+        {% endif %}
       {% endif %}
     </div>
   {% endfor %}

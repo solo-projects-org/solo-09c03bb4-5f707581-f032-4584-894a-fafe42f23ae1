@@ -3,8 +3,12 @@
 事务与失败语义：
 - 解析/校验在调用本层之前完成；本层每个单据组在一个 SQLite 事务内完成
   “旧单置失效 → 新单生效 → 写入扫描号 → 写入结论快照”。
-- 任一步失败，``with conn`` 回滚，旧版本原样保留；批量上传按单据组各自独立
-  事务，因此不同街区可同时更正，已生效的每一笔都会反映到清单。
+- 更正切换使用 ``BEGIN IMMEDIATE`` 写锁并在锁内重读当前生效单，
+  同一 (轮次, 街区) 的并发更正串行化：钉住旧单号的引导更正遇到版本变化
+  抛 ``SheetReplaced``（入口映射 409 并指向当前生效单）；CSV 逐组更正
+  不钉版本，自动以最新生效单为基准继续替换。
+- 任一步失败即回滚，旧版本原样保留；批量上传按单据组各自独立事务，
+  因此某组失败不影响其他组，不同街区也可在批次处理期间同时更正。
 """
 
 from __future__ import annotations
@@ -31,6 +35,29 @@ class SheetConflict(ServiceError):
 
 class NoOriginal(ServiceError):
     """更正时找不到可替换的原版清点单。"""
+
+
+class SheetReplaced(SheetConflict):
+    """请求指定的旧单号在处理时已被其他更正换下（路由映射为 HTTP 409）。
+
+    携带 ``current_sheet_id``：同一 ``(轮次, 街区)`` 当前真正生效的单据，
+    路由据此把用户引导到当前生效单，而不是停留在已失效的旧单上。
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        current_sheet_id: Optional[int] = None,
+        requested_sheet_id: Optional[int] = None,
+        round_no: Optional[int] = None,
+        district: Optional[str] = None,
+    ):
+        super().__init__(message)
+        self.current_sheet_id = current_sheet_id
+        self.requested_sheet_id = requested_sheet_id
+        self.round_no = round_no
+        self.district = district
 
 
 def new_batch_id(prefix: str = "B") -> str:
@@ -178,40 +205,74 @@ def apply_sheet_group(
     if len(clean_covers) > 5000:
         raise ServiceError("单张清点单扫描号超过 5000 个，请拆分后导入")
 
-    active = conn.execute(
-        "SELECT * FROM sheets WHERE round_no = ? AND district = ? AND status = 'active'",
-        (round_no, district),
-    ).fetchone()
-
-    if kind == "report" and active is not None:
-        raise SheetConflict(
-            f"{district} 第{round_no}轮已有生效清点单 #{active['id']}"
-            f"（{active['kind'] == 'correction' and '更正单' or '报送单'}）；"
-            "重复报送请改用「整份更正清点单」"
-        )
-    if kind == "correction":
-        if active is None:
-            raise NoOriginal(
-                f"{district} 第{round_no}轮没有已报送的清点单，无法整份更正；请先报送原单"
-            )
-        if expected_sheet_id is not None and active["id"] != expected_sheet_id:
-            raise SheetConflict(
-                f"您打开的旧单 #{expected_sheet_id} 已不是当前生效版本"
-                f"（当前为 #{active['id']}），请返回清单刷新后再更正，避免覆盖新更正"
-            )
-
-    old_id = active["id"] if active is not None else None
     batch_id = batch_id or new_batch_id(kind.upper())
     kind_label = "整份更正" if kind == "correction" else "报送"
 
-    # 单个单据组的原子生效单元：旧版失效 + 新版生效 + 明细 + 快照一起提交。
-    with conn:
+    # 并发安全的切换单元。先以 BEGIN IMMEDIATE 取得 SQLite 写锁，再在锁内
+    # 重读当前生效单——同一 (轮次, 街区) 的两个更正会在写锁上串行：
+    # 先到者在一个事务内完成「旧单失效 → 新单生效 → 扫描明细 → 结论快照」
+    # 并提交；后到者拿到锁后读到的必然是最新版本：
+    #   * 钉住 expected_sheet_id 的引导更正：版本不符 → SheetReplaced，
+    #     路由返回 409 并指向当前生效单（不再让败者撞部分唯一索引而 500）；
+    #   * 不钉版本的 CSV 逐组更正：直接以最新生效单为基准继续整份替换，
+    #     即“同组先被同事换单，本批接着更正新生效的单”。
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        active = conn.execute(
+            "SELECT * FROM sheets WHERE round_no = ? AND district = ? AND status = 'active'",
+            (round_no, district),
+        ).fetchone()
+
+        if kind == "report" and active is not None:
+            raise SheetConflict(
+                f"{district} 第{round_no}轮已有生效清点单 #{active['id']}"
+                f"（{active['kind'] == 'correction' and '更正单' or '报送单'}）；"
+                "重复报送请改用「整份更正清点单」"
+            )
+        if kind == "correction":
+            if active is None:
+                raise NoOriginal(
+                    f"{district} 第{round_no}轮没有已报送的清点单，无法整份更正；请先报送原单"
+                )
+            if expected_sheet_id is not None and int(active["id"]) != expected_sheet_id:
+                raise SheetReplaced(
+                    f"您指定的清点单 #{expected_sheet_id} 已被替换："
+                    f"{district} 第{round_no}轮当前生效的是 #{active['id']}。"
+                    "请打开当前生效单核对后再提交，避免覆盖最新更正。",
+                    current_sheet_id=int(active["id"]),
+                    requested_sheet_id=expected_sheet_id,
+                    round_no=round_no,
+                    district=district,
+                )
+
+        old_id = int(active["id"]) if active is not None else None
+        old_kind = active["kind"] if active is not None else None
+
         if old_id is not None:
-            conn.execute(
+            sup = conn.execute(
                 "UPDATE sheets SET status = 'superseded' "
                 "WHERE id = ? AND status = 'active'",
                 (old_id,),
             )
+            if sup.rowcount != 1:
+                # 写锁内已重读，正常不可达；防御性兜底：回滚并按版本已变化
+                # 抛出带当前单的冲突，由入口给出 409 指引。
+                latest = conn.execute(
+                    "SELECT id FROM sheets WHERE round_no = ? AND district = ? "
+                    "AND status = 'active'",
+                    (round_no, district),
+                ).fetchone()
+                raise SheetReplaced(
+                    f"清点单 #{old_id} 在写入瞬间已不是当前生效版本"
+                    + (f"（当前为 #{latest['id']}）" if latest is not None else "（当前无生效单）")
+                    + "，本次未写入，请刷新后以当前生效单为准。",
+                    current_sheet_id=int(latest["id"]) if latest is not None else None,
+                    requested_sheet_id=old_id,
+                    round_no=round_no,
+                    district=district,
+                )
+
+        # 单个单据组的原子生效单元：旧版失效 + 新版生效 + 明细 + 快照一起提交。
         cur = conn.execute(
             """
             INSERT INTO sheets
@@ -243,10 +304,15 @@ def apply_sheet_group(
             trigger=f"{kind}:{source}",
             title=f"{district}·第{round_no}轮{kind_label}单 #{new_id} 生效后的待核清单",
         )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
 
     return {
         "sheet_id": new_id,
         "old_sheet_id": old_id,
+        "old_kind": old_kind,
         "snapshot_id": snapshot_id,
         "batch_id": batch_id,
         "round": round_no,

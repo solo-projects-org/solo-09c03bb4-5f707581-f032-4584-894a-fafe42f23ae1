@@ -1,14 +1,47 @@
 {% extends "base.html" %}
-{% block title %}出错了 {{ code }}{% endblock %}
+{% block title %}{{ code }}{% if code == 409 %} · 单据已被替换{% endif %}{% endblock %}
 {% block content %}
-<div class="panel" style="text-align:center; padding: 50px 20px;">
-  <div style="font-size:46px;">⚠️</div>
-  <h1 style="margin:10px 0;">{{ code }}</h1>
-  <p class="muted" style="font-size:16px; max-width:560px; margin:0 auto 22px;">{{ message }}</p>
-  {% if detail_url %}
-    <a class="btn" href="{{ detail_url }}">{{ detail_label or '返回详情' }}</a>
+<div class="panel" style="text-align:center; padding: 46px 20px;">
+  <div style="font-size:46px;">{{ icon or '⚠️' }}</div>
+  <h1 style="margin:10px 0;">
+    {{ code }}{% if code == 409 %} · 该单已被换下{% elif code == 404 %} · 记录不存在{% endif %}
+  </h1>
+  <p class="muted" style="font-size:16px; max-width:620px; margin:0 auto 22px;">{{ message }}</p>
+
+  {% if current_sheet %}
+    <div class="conflict-current">
+      <div class="small muted" style="margin-bottom:6px;">当前生效单（实际替换关系）</div>
+      <div style="font-size:17px;">
+        第 {{ current_sheet.round_no }} 轮 · {{ current_sheet.district }} ·
+        <a class="mono" href="{{ url_for('sheet_detail', sid=current_sheet.id) }}">
+          <strong>#{{ current_sheet.id }}</strong>
+        </a>
+        {% if current_sheet.kind == 'correction' %}<span class="badge badge-warning">整份更正单</span>
+        {% else %}<span class="badge badge-brand">报送单</span>{% endif %}
+        <span class="badge badge-success">当前生效</span>
+      </div>
+      {% if requested_sheet_id %}
+        <div class="small muted" style="margin-top:8px;">
+          您请求的旧单
+          <a class="mono" href="{{ url_for('sheet_detail', sid=requested_sheet_id) }}">#{{ requested_sheet_id }}</a>
+          已转为旧版本，其扫描明细与历史快照仍可查阅。
+        </div>
+      {% endif %}
+    </div>
   {% endif %}
-  <a class="btn btn-secondary" href="{{ url_for('index') }}">回到工作台</a>
-  <a class="btn btn-ghost" href="{{ url_for('checklist') }}">查看待核清单</a>
+
+  <div class="error-actions">
+    {% if primary_url %}
+      <a class="btn btn-danger" href="{{ primary_url }}">{{ primary_label or '前往处理' }}</a>
+    {% endif %}
+    {% if detail_url %}
+      <a class="btn" href="{{ detail_url }}">{{ detail_label or '返回详情' }}</a>
+    {% endif %}
+    {% if old_url %}
+      <a class="btn btn-secondary" href="{{ old_url }}">{{ old_label or '查看旧单' }}</a>
+    {% endif %}
+    <a class="btn btn-ghost" href="{{ url_for('index') }}">回到工作台</a>
+    <a class="btn btn-ghost" href="{{ url_for('checklist') }}">查看待核清单</a>
+  </div>
 </div>
 {% endblock %}

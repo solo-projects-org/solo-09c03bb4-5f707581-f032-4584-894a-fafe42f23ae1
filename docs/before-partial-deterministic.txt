@@ -1,0 +1,28 @@
+[2026-12-02 15:49:52,577] ERROR in app: Exception on /sheets/upload [POST]
+Traceback (most recent call last):
+  File "/workspace/.venv/lib/python3.11/site-packages/flask/app.py", line 1473, in wsgi_app
+    response = self.full_dispatch_request()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/.venv/lib/python3.11/site-packages/flask/app.py", line 882, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/.venv/lib/python3.11/site-packages/flask/app.py", line 880, in full_dispatch_request
+    rv = self.dispatch_request()
+         ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/.venv/lib/python3.11/site-packages/flask/app.py", line 865, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/manhole-fix/oldrepo/manhole/app.py", line 373, in sheets_upload
+    r = apply_sheet_group(
+        ^^^^^^^^^^^^^^^^^^
+  File "/tmp/manhole-fix/old_partial_harness.py", line 42, in wrapped
+    raise sqlite3.IntegrityError("UNIQUE constraint failed: sheets.round_no, sheets.district")
+sqlite3.IntegrityError: UNIQUE constraint failed: sheets.round_no, sheets.district
+使用旧代码： /tmp/manhole-fix/oldrepo/manhole/__init__.py
+主批次 HTTP 状态： 500
+是否 500 错误页： True
+路由实际调用组顺序： [(1, '城东街区'), (2, '城北街区')]
+  早组 城东R1 标记 OLD-PARTIAL-E: 已入库 sheet#11
+  晚组 城西R2 标记 OLD-PARTIAL-W: 未入库
+单据总数： 11 （种子10 + 早组城东1 = 11；中/晚组未写入）
+结论：旧路由循环对非 ServiceError 不设防 -> 整批 500，且早组已提交、晚组未处理。

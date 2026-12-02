@@ -237,3 +237,14 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgba(20,86,107,.2
 .rule-note { font-size: 13px; color: var(--muted); }
 .old-list-box { max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: #fafcfd; }
 .old-list-box .cover-line { display: inline-block; margin: 2px 4px; }
+
+/* ---------- 409 版本冲突指引页 ---------- */
+.conflict-current {
+  max-width: 620px; margin: 0 auto 22px; padding: 16px 20px;
+  border: 1px solid #f0d3a4; border-left: 5px solid var(--warning);
+  border-radius: 10px; background: var(--warning-soft); text-align: left;
+}
+.error-actions {
+  display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;
+}
+.error-actions .btn { margin: 0; }

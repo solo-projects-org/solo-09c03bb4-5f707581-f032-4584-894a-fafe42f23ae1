@@ -1,0 +1,46 @@
+test_missing_column_rejected (test_workflow.BatchCorrectionTests.test_missing_column_rejected) ... ok
+test_multi_district_batch_partial_failure_reflected (test_workflow.BatchCorrectionTests.test_multi_district_batch_partial_failure_reflected) ... ok
+test_parse_failure_rejects_whole_file_and_keeps_original (test_workflow.BatchCorrectionTests.test_parse_failure_rejects_whole_file_and_keeps_original) ... ok
+test_batch_loop_continues_after_unexpected_group_write_error (test_workflow.BatchFollowAndResilienceTests.test_batch_loop_continues_after_unexpected_group_write_error) ... [2026-12-02 15:42:51,191] ERROR in app: 批量上传第 2 轮 城北街区 组写入失败，已保留该组原生效单
+Traceback (most recent call last):
+  File "/workspace/manhole/app.py", line 447, in sheets_upload
+    r = apply_sheet_group(
+        ^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/unittest/mock.py", line 1118, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/unittest/mock.py", line 1122, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/unittest/mock.py", line 1183, in _execute_mock_call
+    result = effect(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/tests/test_workflow.py", line 735, in flaky_apply
+    raise sqlite3.OperationalError("simulated database is locked")
+sqlite3.OperationalError: simulated database is locked
+ok
+test_batch_upload_and_concurrent_guided_same_key_never_500 (test_workflow.BatchFollowAndResilienceTests.test_batch_upload_and_concurrent_guided_same_key_never_500)
+批次处理同一键时，另一窗口并发引导更正：整体无 500，库内版本链一致。 ... ok
+test_unpinned_concurrent_corrections_follow_newest_into_chain (test_workflow.BatchFollowAndResilienceTests.test_unpinned_concurrent_corrections_follow_newest_into_chain)
+CSV 逐组更正不钉旧单号：同组撞上同事先换单时，应接着新生效单更正。 ... ok
+test_concurrent_corrections_on_different_districts (test_workflow.ConcurrencyTests.test_concurrent_corrections_on_different_districts) ... ok
+test_export_missing_csv (test_workflow.ExportAndSnapshotTests.test_export_missing_csv) ... ok
+test_snapshot_detail_matches_stored_rows (test_workflow.ExportAndSnapshotTests.test_snapshot_detail_matches_stored_rows) ... ok
+test_guided_correction_applies_atomically_and_keeps_old (test_workflow.GuidedCorrectionTests.test_guided_correction_applies_atomically_and_keeps_old) ... ok
+test_bad_ledger_file_keeps_ledger (test_workflow.LedgerImportTests.test_bad_ledger_file_keeps_ledger) ... ok
+test_upsert_and_replace (test_workflow.LedgerImportTests.test_upsert_and_replace) ... ok
+test_http_concurrent_posts_same_sheet_one_redirect_one_409 (test_workflow.SameSheetConflictTests.test_http_concurrent_posts_same_sheet_one_redirect_one_409) ... ok
+test_service_level_pinned_race_one_wins_one_replaced (test_workflow.SameSheetConflictTests.test_service_level_pinned_race_one_wins_one_replaced) ... ok
+test_stale_correct_entry_returns_409_pointing_to_current (test_workflow.SameSheetConflictTests.test_stale_correct_entry_returns_409_pointing_to_current) ... ok
+test_all_primary_pages_render (test_workflow.SeedClassificationTests.test_all_primary_pages_render) ... /workspace/tests/test_workflow.py:133: ResourceWarning: unclosed file <_io.BufferedReader name='/workspace/samples/ledger.csv'>
+  resp = self.client.get(path)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_checklist_page_and_json (test_workflow.SeedClassificationTests.test_checklist_page_and_json) ... ok
+test_cross_takes_priority_over_missing (test_workflow.SeedClassificationTests.test_cross_takes_priority_over_missing) ... ok
+test_sample_covers_all_three_action_categories (test_workflow.SeedClassificationTests.test_sample_covers_all_three_action_categories) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 7.221s
+
+OK
